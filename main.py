@@ -5,7 +5,7 @@ Reads entry.txt next to this script, validates it (exactly one line,
 1-200 characters, pure ASCII, no trailing newline), then writes it
 byte-for-byte to $MAKEFUN_OUTPUT_DIR/entry.txt (default /output)
 with no trailing newline, mode 0644, and re-reads the output to
-verify its sha256.
+verify its bytes and sha256 match what was written.
 """
 
 import hashlib
@@ -56,7 +56,18 @@ def main() -> int:
     out_path.write_bytes(raw)
     os.chmod(out_path, 0o644)
 
-    digest = hashlib.sha256(out_path.read_bytes()).hexdigest()
+    # Verify the bytes actually on disk: read the file back and compare
+    # byte-for-byte (and by size) against what was written, then confirm
+    # the sha256 as well. Any mismatch means the write did not land
+    # intact, so fail instead of reporting success.
+    written = out_path.read_bytes()
+    if written != raw:
+        print("error: output bytes differ from entry.txt", file=sys.stderr)
+        return 1
+    if len(written) != len(raw):
+        print("error: output size mismatch", file=sys.stderr)
+        return 1
+    digest = hashlib.sha256(written).hexdigest()
     expected = hashlib.sha256(raw).hexdigest()
     if digest != expected:
         print("error: output sha256 mismatch", file=sys.stderr)
